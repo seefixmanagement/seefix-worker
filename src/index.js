@@ -9,10 +9,11 @@ import * as agentRetry from "./jobs/agent-retry/index.js";
 import * as cacheChangeHints from "./jobs/cache-change-hints/index.js";
 import * as realtimeDispatch from "./jobs/realtime-dispatch/index.js";
 import * as reminders from "./jobs/reminders/index.js";
+import * as v3Shadow from "./jobs/v3-shadow/index.js";
 import * as uploadCleanup from "./jobs/upload-cleanup/index.js";
 
 // Add new jobs here; each exports name, isEnabled(), start() -> stop, runOnce() -> summary.
-const JOBS = [realtimeDispatch, agentRetry, uploadCleanup, cacheChangeHints, reminders];
+const JOBS = [realtimeDispatch, agentRetry, uploadCleanup, cacheChangeHints, reminders, v3Shadow];
 
 async function main() {
   validateConfig(config);
