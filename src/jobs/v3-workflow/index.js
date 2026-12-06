@@ -1,0 +1,33 @@
+import { randomUUID } from "node:crypto";
+import { config } from "../../config.js";
+import { query } from "../../database.js";
+import { repeat } from "../../repeat.js";
+
+export const name="v3-workflow";
+export const isEnabled=()=>config.jobV3Workflow;
+// Unique per process; the DB attempt number fences each individual claim.
+const owner="v3-worker-"+randomUUID();
+export async function runOnce({q=query,log=console,workerId=owner}={}){
+ const schema=await q(`SELECT to_regprocedure('dbo."V3DiscoverWorkflowJobs"()') IS NOT NULL
+ AND to_regprocedure('dbo."V3ClaimWorkflowJob"(text,integer)') IS NOT NULL
+ AND to_regprocedure('dbo."V3EvaluateWorkflowJob"(bigint,text,integer)') IS NOT NULL AS ready`);
+ if(!schema.rows[0]?.ready)return {status:"SCHEMA_NOT_READY",discovered:0,processed:0};
+ const discovered=Number((await q('SELECT dbo."V3DiscoverWorkflowJobs"() AS n')).rows[0]?.n??0);
+ const j=(await q('SELECT * FROM dbo."V3ClaimWorkflowJob"($1,$2)',[workerId,config.v3WorkflowLeaseSeconds])).rows[0];
+ if(!j)return {status:"IDLE",discovered,processed:0};
+ let result;
+ try {
+  result=(await q('SELECT dbo."V3EvaluateWorkflowJob"($1,$2,$3) AS result',[j.Id,workerId,j.Attempts])).rows[0]?.result;
+  if(!["STALE_LEASE","SUPERSEDED","HUMAN_REVIEW_REQUIRED","WAITING_DEPENDENCY","COMPLETED"].includes(result)) throw Error("Unexpected evaluation result");
+ } catch(e){
+  // A lost connection after commit may mean the result is already durable.
+  // The lease fence prevents retry from overwriting that result.
+  const retried=await q('SELECT dbo."V3FinishWorkflowJob"($1,$2,$3,$4,$5) AS ok',[j.Id,workerId,j.Attempts,"RETRY_SCHEDULED","Workflow evaluation failed; inspect Worker diagnostics."]);
+  log.warn?.("[v3-workflow] Evaluation failed",e.code??"ERROR");
+  return {status:retried.rows[0]?.ok?"RETRY_SCHEDULED":"STALE_LEASE",discovered,processed:0};
+ }
+ return {status:result,discovered,processed:result==="STALE_LEASE"?0:1,jobId:String(j.Id)};
+}
+export function start({q=query,log=console}={}){
+ return repeat(name,config.v3WorkflowPollMs,()=>runOnce({q,log}),log);
+}
