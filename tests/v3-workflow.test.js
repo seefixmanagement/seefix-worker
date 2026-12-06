@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {runOnce} from "../src/jobs/v3-workflow/index.js";
+import {runOnce,callExecutionApi} from "../src/jobs/v3-workflow/index.js";
 
 const fixture={Id:"42",Attempts:2};
 const make=({ready=true,job=fixture,result="HUMAN_REVIEW_REQUIRED",failure=false,finish=true}={})=>{
@@ -22,3 +22,7 @@ test("one claimed job uses its exact lease owner and attempt",async()=>{const {q
 test("expired claim does not finish",async()=>{const {q,calls}=make({result:"STALE_LEASE"});assert.equal((await runOnce({q})).processed,0);assert.equal(calls.length,4);});
 test("failure retries with same fence",async()=>{const {q,calls}=make({failure:true});const r=await runOnce({q,workerId:"fixture",log:{}});assert.equal(r.status,"RETRY_SCHEDULED");assert.deepEqual(calls[4].args.slice(0,4),["42","fixture",2,"RETRY_SCHEDULED"]);});
 test("ambiguous commit cannot overwrite completed result",async()=>{const {q}=make({failure:true,finish:false});assert.equal((await runOnce({q,log:{}})).status,"STALE_LEASE");});
+
+test("protected executor receives only the claimed lease",async()=>{const {q,calls}=make();const r=await runOnce({q,workerId:"fixture",execute:async x=>{assert.deepEqual(x,{jobId:"42",owner:"fixture",attempt:2});return "COMPLETED";}});assert.equal(r.status,"COMPLETED");assert.equal(calls.length,3);});
+test("machine execution does not follow redirects or send worker facts",async()=>{const result=await callExecutionApi({jobId:"42",owner:"fixture",attempt:2,baseUrl:"https://api.example.invalid",key:"fixture-secret",timeoutMs:1000,fetcher:async(url,options)=>{assert.equal(url,"https://api.example.invalid/api/v3/workflow/execute");assert.equal(options.redirect,"error");assert.equal(options.headers["x-seefix-v3-key"],"fixture-secret");assert.deepEqual(JSON.parse(options.body),{jobId:"42",owner:"fixture",attempt:2});return {ok:true,json:async()=>({status:"COMPLETED"})};}});assert.equal(result,"COMPLETED");});
+test("API failure is fenced retry, never shadow fallback",async()=>{const {q,calls}=make();const r=await runOnce({q,workerId:"fixture",execute:async()=>{throw Error("failed");},log:{}});assert.equal(r.status,"RETRY_SCHEDULED");assert.ok(!calls.some(c=>c.sql.startsWith('SELECT dbo."V3EvaluateWorkflowJob"')));});
