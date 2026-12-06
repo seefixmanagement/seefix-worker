@@ -33,6 +33,10 @@ export const config = Object.freeze({
   jobReminders: onOff("JOB_REMINDERS"),
   jobV3Shadow: onOff("JOB_V3_SHADOW"),
   jobV3Workflow: onOff("JOB_V3_WORKFLOW"),
+  v3ExecutionEnabled: onOff("V3_EXECUTION_ENABLED"),
+  v3ExecutionApiUrl: String(process.env.V3_EXECUTION_API_URL||"").trim().replace(/\/+$/,""),
+  v3ExecutionKey: String(process.env.V3_EXECUTION_KEY||""),
+  v3ExecutionTimeoutMs: intEnv("V3_EXECUTION_TIMEOUT_MS",40000,1000),
   v3WorkflowPollMs: intEnv("V3_WORKFLOW_POLL_MS", 2000, 1000),
   v3WorkflowLeaseSeconds: intEnv("V3_WORKFLOW_LEASE_SECONDS", 60, 5),
   v3ShadowPollMs: intEnv("V3_SHADOW_POLL_MS", 5000, 1000),
@@ -71,6 +75,12 @@ export function validateConfig(c = config) {
   const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobV3Shadow || c.jobV3Workflow;
   if (c.jobV3Shadow && c.jobV3Workflow) errors.push("Enable only one V3 processing job: JOB_V3_SHADOW or JOB_V3_WORKFLOW.");
   if (c.jobV3Workflow && c.v3WorkflowLeaseSeconds > 900) errors.push("V3_WORKFLOW_LEASE_SECONDS must not exceed 900.");
+  if(c.v3ExecutionEnabled){
+    if(!c.jobV3Workflow)errors.push("V3_EXECUTION_ENABLED requires JOB_V3_WORKFLOW.");
+    if(!c.v3ExecutionKey||c.v3ExecutionKey.length<32)errors.push("V3_EXECUTION_KEY must be at least 32 characters.");
+    try{const u=new URL(c.v3ExecutionApiUrl);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("bad URL");}catch{errors.push("V3_EXECUTION_API_URL must be an HTTPS origin.");}
+    if(c.v3WorkflowLeaseSeconds*1000<=c.v3ExecutionTimeoutMs+5000)errors.push("V3 workflow lease must exceed execution timeout by more than 5 seconds.");
+  }
   if (!anyJob) {
     errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS JOB_REMINDERS and/or JOB_V3_SHADOW or JOB_V3_WORKFLOW to on.");
   }
