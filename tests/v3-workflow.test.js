@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {runOnce} from "../src/jobs/v3-workflow/index.js";
+
+const fixture={Id:"42",Attempts:2};
+const make=({ready=true,job=fixture,result="HUMAN_REVIEW_REQUIRED",failure=false,finish=true}={})=>{
+ const calls=[];
+ const q=async(sql,args=[])=>{
+  calls.push({sql,args});
+  if(sql.includes("to_regprocedure"))return {rows:[{ready}]};
+  if(sql.includes("V3DiscoverWorkflowJobs"))return {rows:[{n:1}]};
+  if(sql.includes("V3ClaimWorkflowJob"))return {rows:job?[job]:[]};
+  if(sql.includes("V3EvaluateWorkflowJob")){if(failure)throw Error("fixture failure");return {rows:[{result}]};}
+  if(sql.includes("V3FinishWorkflowJob"))return {rows:[{ok:finish}]};
+  throw Error("Unexpected query");
+ };
+ return {q,calls};
+};
+test("schema missing is a no-op",async()=>{const {q,calls}=make({ready:false});assert.equal((await runOnce({q})).status,"SCHEMA_NOT_READY");assert.equal(calls.length,1);});
+test("idle discovery never invokes evaluator",async()=>{const {q,calls}=make({job:null});assert.equal((await runOnce({q})).status,"IDLE");assert.equal(calls.length,3);});
+test("one claimed job uses its exact lease owner and attempt",async()=>{const {q,calls}=make();const r=await runOnce({q,workerId:"fixture"});assert.equal(r.processed,1);assert.deepEqual(calls[3].args,["42","fixture",2]);assert.equal(calls.length,4);});
+test("expired claim does not finish",async()=>{const {q,calls}=make({result:"STALE_LEASE"});assert.equal((await runOnce({q})).processed,0);assert.equal(calls.length,4);});
+test("failure retries with same fence",async()=>{const {q,calls}=make({failure:true});const r=await runOnce({q,workerId:"fixture",log:{}});assert.equal(r.status,"RETRY_SCHEDULED");assert.deepEqual(calls[4].args.slice(0,4),["42","fixture",2,"RETRY_SCHEDULED"]);});
+test("ambiguous commit cannot overwrite completed result",async()=>{const {q}=make({failure:true,finish:false});assert.equal((await runOnce({q,log:{}})).status,"STALE_LEASE");});
