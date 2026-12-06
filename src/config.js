@@ -31,6 +31,8 @@ export const config = Object.freeze({
   jobUploadCleanup: onOff("JOB_UPLOAD_CLEANUP"),
   jobCacheChangeHints: onOff("JOB_CACHE_CHANGE_HINTS"),
   jobReminders: onOff("JOB_REMINDERS"),
+  jobV3Shadow: onOff("JOB_V3_SHADOW"),
+  v3ShadowPollMs: intEnv("V3_SHADOW_POLL_MS", 5000, 1000),
 
   agentRetryIntervalMs: intEnv("AGENT_RETRY_INTERVAL_MS", 60000, 10000),
   agentRetryMaxAttempts: intEnv("AGENT_RETRY_MAX_ATTEMPTS", 3, 1),
@@ -63,9 +65,9 @@ export const config = Object.freeze({
 /** Fails fast with every problem at once; only checks what enabled jobs need. */
 export function validateConfig(c = config) {
   const errors = [];
-  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders;
+  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobV3Shadow;
   if (!anyJob) {
-    errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS and/or JOB_REMINDERS to on.");
+    errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS JOB_REMINDERS and/or JOB_V3_SHADOW to on.");
   }
   if (anyJob && !c.databaseUrl) {
     errors.push("DATABASE_URL is required (the same database seefix-api and seefix-agents use).");
