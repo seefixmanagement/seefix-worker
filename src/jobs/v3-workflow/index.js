@@ -7,7 +7,15 @@ export const name="v3-workflow";
 export const isEnabled=()=>config.jobV3Workflow;
 // Unique per process; the DB attempt number fences each individual claim.
 const owner="v3-worker-"+randomUUID();
-export async function runOnce({q=query,log=console,workerId=owner}={}){
+export async function callExecutionApi({jobId,owner,attempt,baseUrl=config.v3ExecutionApiUrl,key=config.v3ExecutionKey,timeoutMs=config.v3ExecutionTimeoutMs,fetcher=fetch}){
+ const response=await fetcher(baseUrl+"/api/v3/workflow/execute",{
+  method:"POST",redirect:"error",headers:{"Content-Type":"application/json","x-seefix-v3-key":key},
+  body:JSON.stringify({jobId:String(jobId),owner,attempt}),signal:AbortSignal.timeout(timeoutMs)
+ });
+ if(!response.ok)throw Error("Execution API returned HTTP "+response.status);
+ return (await response.json()).status;
+}
+export async function runOnce({q=query,log=console,workerId=owner,execute=config.v3ExecutionEnabled?callExecutionApi:null}={}){
  const schema=await q(`SELECT to_regprocedure('dbo."V3DiscoverWorkflowJobs"()') IS NOT NULL
  AND to_regprocedure('dbo."V3ClaimWorkflowJob"(text,integer)') IS NOT NULL
  AND to_regprocedure('dbo."V3EvaluateWorkflowJob"(bigint,text,integer)') IS NOT NULL AS ready`);
@@ -17,7 +25,7 @@ export async function runOnce({q=query,log=console,workerId=owner}={}){
  if(!j)return {status:"IDLE",discovered,processed:0};
  let result;
  try {
-  result=(await q('SELECT dbo."V3EvaluateWorkflowJob"($1,$2,$3) AS result',[j.Id,workerId,j.Attempts])).rows[0]?.result;
+  result=execute?await execute({jobId:String(j.Id),owner:workerId,attempt:j.Attempts}):(await q('SELECT dbo."V3EvaluateWorkflowJob"($1,$2,$3) AS result',[j.Id,workerId,j.Attempts])).rows[0]?.result;
   if(!["STALE_LEASE","SUPERSEDED","HUMAN_REVIEW_REQUIRED","WAITING_DEPENDENCY","COMPLETED"].includes(result)) throw Error("Unexpected evaluation result");
  } catch(e){
   // A lost connection after commit may mean the result is already durable.
