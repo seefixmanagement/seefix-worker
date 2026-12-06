@@ -10,6 +10,6 @@ test("heartbeat records completed pass, lane and duration",async()=>{
 test("missing telemetry schema cannot break work",async()=>assert.equal((await monitoredPass({q:async()=>({rows:[{ready:false}]}),owner:"fixture",lane:"SAFETY",pass:async()=>({status:"IDLE"})})).status,"IDLE"));
 test("telemetry error cannot overwrite successful work",async()=>assert.equal((await monitoredPass({q:async()=>{throw Error("offline")},log:{},owner:"fixture",lane:"SAFETY",pass:async()=>({status:"IDLE"})})).status,"IDLE"));
 test("safety call is separate and uses machine key without redirect",async()=>{
- const r=await callSafetyApi({baseUrl:"https://fixture.invalid",key:"fixture",fetcher:async(url,o)=>{assert.equal(url,"https://fixture.invalid/api/v3/workflow/safety");assert.equal(o.redirect,"error");assert.equal(o.headers["x-seefix-v3-key"],"fixture");return {ok:true,json:async()=>({status:"ESCALATED"})}}});
- assert.deepEqual(r,{status:"ESCALATED",processed:1});
+ const r=await callSafetyApi({baseUrl:"https://fixture.invalid",key:"fixture",fetcher:async(url,o)=>{assert.equal(url,"https://fixture.invalid/api/v3/workflow/safety");assert.equal(o.redirect,"error");assert.equal(o.headers["x-seefix-v3-key"],"fixture");return {ok:true,json:async()=>({status:"COMPLETED"})}}});
+ assert.deepEqual(r,{status:"COMPLETED",processed:1});
 });

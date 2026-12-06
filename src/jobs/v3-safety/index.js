@@ -10,8 +10,8 @@ export async function callSafetyApi({baseUrl=config.v3ExecutionApiUrl,key=config
  const response=await fetcher(baseUrl+"/api/v3/workflow/safety",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json","x-seefix-v3-key":key},body:"{}",signal:AbortSignal.timeout(timeoutMs)});
  if(!response.ok)throw Error("Safety API returned HTTP "+response.status);
  const result=await response.json();
- if(!["IDLE","ESCALATED","SCHEMA_NOT_READY"].includes(result.status))throw Error("Unexpected safety result");
- return {status:result.status,processed:result.status==="ESCALATED"?1:0};
+ if(!["IDLE","COMPLETED","SCHEMA_NOT_READY"].includes(result.status))throw Error("Unexpected safety result");
+ return {status:result.status,processed:result.status==="COMPLETED"?1:0};
 }
 export async function runOnce({q=query,log=console,execute=callSafetyApi}={}){
  return monitoredPass({q,log,owner,lane:"SAFETY",pass:execute});
