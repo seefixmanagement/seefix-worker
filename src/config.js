@@ -31,17 +31,17 @@ export const config = Object.freeze({
   jobUploadCleanup: onOff("JOB_UPLOAD_CLEANUP"),
   jobCacheChangeHints: onOff("JOB_CACHE_CHANGE_HINTS"),
   jobReminders: onOff("JOB_REMINDERS"),
-  jobV3Shadow: onOff("JOB_V3_SHADOW"),
-  jobV3Workflow: onOff("JOB_V3_WORKFLOW"),
-  jobV3Safety: onOff("JOB_V3_SAFETY"),
-  v3SafetyPollMs: intEnv("V3_SAFETY_POLL_MS", 2000, 1000),
-  v3ExecutionEnabled: onOff("V3_EXECUTION_ENABLED"),
-  v3ExecutionApiUrl: String(process.env.V3_EXECUTION_API_URL||"").trim().replace(/\/+$/,""),
-  v3ExecutionKey: String(process.env.V3_EXECUTION_KEY||""),
-  v3ExecutionTimeoutMs: intEnv("V3_EXECUTION_TIMEOUT_MS",40000,1000),
-  v3WorkflowPollMs: intEnv("V3_WORKFLOW_POLL_MS", 2000, 1000),
-  v3WorkflowLeaseSeconds: intEnv("V3_WORKFLOW_LEASE_SECONDS", 60, 5),
-  v3ShadowPollMs: intEnv("V3_SHADOW_POLL_MS", 5000, 1000),
+  jobAutomationShadow: onOff("JOB_AUTOMATION_SHADOW"),
+  jobAutomationWorkflow: onOff("JOB_AUTOMATION_WORKFLOW"),
+  jobSafetyTriage: onOff("JOB_SAFETY_TRIAGE"),
+  safetyTriagePollMs: intEnv("SAFETY_TRIAGE_POLL_MS", 2000, 1000),
+  automationExecutionEnabled: onOff("AUTOMATION_EXECUTION_ENABLED"),
+  automationExecutionApiUrl: String(process.env.AUTOMATION_EXECUTION_API_URL||"").trim().replace(/\/+$/,""),
+  automationExecutionKey: String(process.env.AUTOMATION_EXECUTION_KEY||""),
+  automationExecutionTimeoutMs: intEnv("AUTOMATION_EXECUTION_TIMEOUT_MS",40000,1000),
+  automationWorkflowPollMs: intEnv("AUTOMATION_WORKFLOW_POLL_MS", 2000, 1000),
+  automationWorkflowLeaseSeconds: intEnv("AUTOMATION_WORKFLOW_LEASE_SECONDS", 60, 5),
+  automationShadowPollMs: intEnv("AUTOMATION_SHADOW_POLL_MS", 5000, 1000),
 
   agentRetryIntervalMs: intEnv("AGENT_RETRY_INTERVAL_MS", 60000, 10000),
   agentRetryMaxAttempts: intEnv("AGENT_RETRY_MAX_ATTEMPTS", 3, 1),
@@ -74,18 +74,18 @@ export const config = Object.freeze({
 /** Fails fast with every problem at once; only checks what enabled jobs need. */
 export function validateConfig(c = config) {
   const errors = [];
-  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobV3Shadow || c.jobV3Workflow || c.jobV3Safety;
-  if (c.jobV3Shadow && c.jobV3Workflow) errors.push("Enable only one V3 processing job: JOB_V3_SHADOW or JOB_V3_WORKFLOW.");
-  if (c.jobV3Workflow && c.v3WorkflowLeaseSeconds > 900) errors.push("V3_WORKFLOW_LEASE_SECONDS must not exceed 900.");
-  if(c.jobV3Safety&&!c.v3ExecutionEnabled)errors.push("JOB_V3_SAFETY requires V3_EXECUTION_ENABLED.");
-  if(c.v3ExecutionEnabled){
-    if(!c.jobV3Workflow&&!c.jobV3Safety)errors.push("V3_EXECUTION_ENABLED requires JOB_V3_WORKFLOW or JOB_V3_SAFETY.");
-    if(!c.v3ExecutionKey||c.v3ExecutionKey.length<32)errors.push("V3_EXECUTION_KEY must be at least 32 characters.");
-    try{const u=new URL(c.v3ExecutionApiUrl);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("bad URL");}catch{errors.push("V3_EXECUTION_API_URL must be an HTTPS origin.");}
-    if(c.v3WorkflowLeaseSeconds*1000<=c.v3ExecutionTimeoutMs+5000)errors.push("V3 workflow lease must exceed execution timeout by more than 5 seconds.");
+  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobAutomationShadow || c.jobAutomationWorkflow || c.jobSafetyTriage;
+  if (c.jobAutomationShadow && c.jobAutomationWorkflow) errors.push("Enable only one Automation processing job: JOB_AUTOMATION_SHADOW or JOB_AUTOMATION_WORKFLOW.");
+  if (c.jobAutomationWorkflow && c.automationWorkflowLeaseSeconds > 900) errors.push("AUTOMATION_WORKFLOW_LEASE_SECONDS must not exceed 900.");
+  if(c.jobSafetyTriage&&!c.automationExecutionEnabled)errors.push("JOB_SAFETY_TRIAGE requires AUTOMATION_EXECUTION_ENABLED.");
+  if(c.automationExecutionEnabled){
+    if(!c.jobAutomationWorkflow&&!c.jobSafetyTriage)errors.push("AUTOMATION_EXECUTION_ENABLED requires JOB_AUTOMATION_WORKFLOW or JOB_SAFETY_TRIAGE.");
+    if(!c.automationExecutionKey||c.automationExecutionKey.length<32)errors.push("AUTOMATION_EXECUTION_KEY must be at least 32 characters.");
+    try{const u=new URL(c.automationExecutionApiUrl);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("bad URL");}catch{errors.push("AUTOMATION_EXECUTION_API_URL must be an HTTPS origin.");}
+    if(c.automationWorkflowLeaseSeconds*1000<=c.automationExecutionTimeoutMs+5000)errors.push("Automation workflow lease must exceed execution timeout by more than 5 seconds.");
   }
   if (!anyJob) {
-    errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS JOB_REMINDERS and/or JOB_V3_SHADOW or JOB_V3_WORKFLOW to on.");
+    errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS JOB_REMINDERS and/or JOB_AUTOMATION_SHADOW or JOB_AUTOMATION_WORKFLOW to on.");
   }
   if (anyJob && !c.databaseUrl) {
     errors.push("DATABASE_URL is required (the same database seefix-api and seefix-agents use).");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {runOnce,callExecutionApi} from "../src/jobs/v3-workflow/index.js";
+import {runOnce,callExecutionApi} from "../src/jobs/automation-workflow/index.js";
 
 const fixture={Id:"42",Attempts:2};
 const make=({ready=true,job=fixture,result="HUMAN_REVIEW_REQUIRED",failure=false,finish=true}={})=>{
@@ -8,10 +8,10 @@ const make=({ready=true,job=fixture,result="HUMAN_REVIEW_REQUIRED",failure=false
  const q=async(sql,args=[])=>{
   calls.push({sql,args});
   if(sql.includes("to_regprocedure"))return {rows:[{ready}]};
-  if(sql.includes("V3DiscoverWorkflowJobs"))return {rows:[{n:1}]};
-  if(sql.includes("V3ClaimWorkflowJob"))return {rows:job?[job]:[]};
-  if(sql.includes("V3EvaluateWorkflowJob")){if(failure)throw Error("fixture failure");return {rows:[{result}]};}
-  if(sql.includes("V3FinishWorkflowJob"))return {rows:[{ok:finish}]};
+  if(sql.includes("AutomationDiscoverWorkflowJobs"))return {rows:[{n:1}]};
+  if(sql.includes("AutomationClaimWorkflowJob"))return {rows:job?[job]:[]};
+  if(sql.includes("AutomationEvaluateWorkflowJob")){if(failure)throw Error("fixture failure");return {rows:[{result}]};}
+  if(sql.includes("AutomationFinishWorkflowJob"))return {rows:[{ok:finish}]};
   throw Error("Unexpected query");
  };
  return {q,calls};
@@ -24,5 +24,5 @@ test("failure retries with same fence",async()=>{const {q,calls}=make({failure:t
 test("ambiguous commit cannot overwrite completed result",async()=>{const {q}=make({failure:true,finish:false});assert.equal((await runOnce({q,log:{}})).status,"STALE_LEASE");});
 
 test("protected executor receives only the claimed lease",async()=>{const {q,calls}=make();const r=await runOnce({q,workerId:"fixture",execute:async x=>{assert.deepEqual(x,{jobId:"42",owner:"fixture",attempt:2});return "COMPLETED";}});assert.equal(r.status,"COMPLETED");assert.equal(calls.length,3);});
-test("machine execution does not follow redirects or send worker facts",async()=>{const result=await callExecutionApi({jobId:"42",owner:"fixture",attempt:2,baseUrl:"https://api.example.invalid",key:"fixture-secret",timeoutMs:1000,fetcher:async(url,options)=>{assert.equal(url,"https://api.example.invalid/api/v3/workflow/execute");assert.equal(options.redirect,"error");assert.equal(options.headers["x-seefix-v3-key"],"fixture-secret");assert.deepEqual(JSON.parse(options.body),{jobId:"42",owner:"fixture",attempt:2});return {ok:true,json:async()=>({status:"COMPLETED"})};}});assert.equal(result,"COMPLETED");});
-test("API failure is fenced retry, never shadow fallback",async()=>{const {q,calls}=make();const r=await runOnce({q,workerId:"fixture",execute:async()=>{throw Error("failed");},log:{}});assert.equal(r.status,"RETRY_SCHEDULED");assert.ok(!calls.some(c=>c.sql.startsWith('SELECT dbo."V3EvaluateWorkflowJob"')));});
+test("machine execution does not follow redirects or send worker facts",async()=>{const result=await callExecutionApi({jobId:"42",owner:"fixture",attempt:2,baseUrl:"https://api.example.invalid",key:"fixture-secret",timeoutMs:1000,fetcher:async(url,options)=>{assert.equal(url,"https://api.example.invalid/api/automation/workflow/execute");assert.equal(options.redirect,"error");assert.equal(options.headers["x-seefix-automation-key"],"fixture-secret");assert.deepEqual(JSON.parse(options.body),{jobId:"42",owner:"fixture",attempt:2});return {ok:true,json:async()=>({status:"COMPLETED"})};}});assert.equal(result,"COMPLETED");});
+test("API failure is fenced retry, never shadow fallback",async()=>{const {q,calls}=make();const r=await runOnce({q,workerId:"fixture",execute:async()=>{throw Error("failed");},log:{}});assert.equal(r.status,"RETRY_SCHEDULED");assert.ok(!calls.some(c=>c.sql.startsWith('SELECT dbo."AutomationEvaluateWorkflowJob"')));});

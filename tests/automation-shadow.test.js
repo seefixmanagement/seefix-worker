@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runOnce } from "../src/jobs/v3-shadow/index.js";
+import { runOnce } from "../src/jobs/automation-shadow/index.js";
 
 test("missing migration returns schema not ready without executing SQL function", async () => {
   const calls = [];
@@ -16,7 +16,7 @@ test("one pass executes exactly one shadow evaluation", async () => {
   }, log: {} });
   assert.deepEqual(r, { status: "SHADOW", evaluated: 1 });
   assert.equal(calls.length, 2);
-  assert.match(calls[1], /V3RunShadowOnce/);
+  assert.match(calls[1], /AutomationRunShadowOnce/);
   assert.ok(calls.every(s => /^SELECT /i.test(s)));
 });
 test("transient database errors remain visible to existing repeat retry loop", async () => {
