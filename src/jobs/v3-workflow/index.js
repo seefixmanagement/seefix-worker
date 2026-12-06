@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { config } from "../../config.js";
 import { query } from "../../database.js";
+import { monitoredPass } from "../v3-heartbeat.js";
 import { repeat } from "../../repeat.js";
 
 export const name="v3-workflow";
@@ -37,5 +38,5 @@ export async function runOnce({q=query,log=console,workerId=owner,execute=config
  return {status:result,discovered,processed:result==="STALE_LEASE"?0:1,jobId:String(j.Id)};
 }
 export function start({q=query,log=console}={}){
- return repeat(name,config.v3WorkflowPollMs,()=>runOnce({q,log}),log);
+ return repeat(name,config.v3WorkflowPollMs,()=>monitoredPass({q,log,owner,lane:"WORKFLOW",pass:()=>runOnce({q,log})}),log);
 }

@@ -33,6 +33,8 @@ export const config = Object.freeze({
   jobReminders: onOff("JOB_REMINDERS"),
   jobV3Shadow: onOff("JOB_V3_SHADOW"),
   jobV3Workflow: onOff("JOB_V3_WORKFLOW"),
+  jobV3Safety: onOff("JOB_V3_SAFETY"),
+  v3SafetyPollMs: intEnv("V3_SAFETY_POLL_MS", 2000, 1000),
   v3ExecutionEnabled: onOff("V3_EXECUTION_ENABLED"),
   v3ExecutionApiUrl: String(process.env.V3_EXECUTION_API_URL||"").trim().replace(/\/+$/,""),
   v3ExecutionKey: String(process.env.V3_EXECUTION_KEY||""),
@@ -72,11 +74,12 @@ export const config = Object.freeze({
 /** Fails fast with every problem at once; only checks what enabled jobs need. */
 export function validateConfig(c = config) {
   const errors = [];
-  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobV3Shadow || c.jobV3Workflow;
+  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobV3Shadow || c.jobV3Workflow || c.jobV3Safety;
   if (c.jobV3Shadow && c.jobV3Workflow) errors.push("Enable only one V3 processing job: JOB_V3_SHADOW or JOB_V3_WORKFLOW.");
   if (c.jobV3Workflow && c.v3WorkflowLeaseSeconds > 900) errors.push("V3_WORKFLOW_LEASE_SECONDS must not exceed 900.");
+  if(c.jobV3Safety&&!c.v3ExecutionEnabled)errors.push("JOB_V3_SAFETY requires V3_EXECUTION_ENABLED.");
   if(c.v3ExecutionEnabled){
-    if(!c.jobV3Workflow)errors.push("V3_EXECUTION_ENABLED requires JOB_V3_WORKFLOW.");
+    if(!c.jobV3Workflow&&!c.jobV3Safety)errors.push("V3_EXECUTION_ENABLED requires JOB_V3_WORKFLOW or JOB_V3_SAFETY.");
     if(!c.v3ExecutionKey||c.v3ExecutionKey.length<32)errors.push("V3_EXECUTION_KEY must be at least 32 characters.");
     try{const u=new URL(c.v3ExecutionApiUrl);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||u.pathname!=="/")throw Error("bad URL");}catch{errors.push("V3_EXECUTION_API_URL must be an HTTPS origin.");}
     if(c.v3WorkflowLeaseSeconds*1000<=c.v3ExecutionTimeoutMs+5000)errors.push("V3 workflow lease must exceed execution timeout by more than 5 seconds.");
