@@ -31,7 +31,6 @@ export const config = Object.freeze({
   jobUploadCleanup: onOff("JOB_UPLOAD_CLEANUP"),
   jobCacheChangeHints: onOff("JOB_CACHE_CHANGE_HINTS"),
   jobReminders: onOff("JOB_REMINDERS"),
-  jobAutomationShadow: onOff("JOB_AUTOMATION_SHADOW"),
   jobAutomationWorkflow: onOff("JOB_AUTOMATION_WORKFLOW"),
   jobSafetyTriage: onOff("JOB_SAFETY_TRIAGE"),
   safetyTriagePollMs: intEnv("SAFETY_TRIAGE_POLL_MS", 2000, 1000),
@@ -41,7 +40,6 @@ export const config = Object.freeze({
   automationExecutionTimeoutMs: intEnv("AUTOMATION_EXECUTION_TIMEOUT_MS",40000,1000),
   automationWorkflowPollMs: intEnv("AUTOMATION_WORKFLOW_POLL_MS", 2000, 1000),
   automationWorkflowLeaseSeconds: intEnv("AUTOMATION_WORKFLOW_LEASE_SECONDS", 60, 5),
-  automationShadowPollMs: intEnv("AUTOMATION_SHADOW_POLL_MS", 5000, 1000),
 
   agentRetryIntervalMs: intEnv("AGENT_RETRY_INTERVAL_MS", 60000, 10000),
   agentRetryMaxAttempts: intEnv("AGENT_RETRY_MAX_ATTEMPTS", 3, 1),
@@ -74,8 +72,7 @@ export const config = Object.freeze({
 /** Fails fast with every problem at once; only checks what enabled jobs need. */
 export function validateConfig(c = config) {
   const errors = [];
-  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobAutomationShadow || c.jobAutomationWorkflow || c.jobSafetyTriage;
-  if (c.jobAutomationShadow && c.jobAutomationWorkflow) errors.push("Enable only one Automation processing job: JOB_AUTOMATION_SHADOW or JOB_AUTOMATION_WORKFLOW.");
+  const anyJob = c.jobRealtimeDispatch || c.jobAgentRetry || c.jobUploadCleanup || c.jobCacheChangeHints || c.jobReminders || c.jobAutomationWorkflow || c.jobSafetyTriage;
   if (c.jobAutomationWorkflow && c.automationWorkflowLeaseSeconds > 900) errors.push("AUTOMATION_WORKFLOW_LEASE_SECONDS must not exceed 900.");
   if(c.jobSafetyTriage&&!c.automationExecutionEnabled)errors.push("JOB_SAFETY_TRIAGE requires AUTOMATION_EXECUTION_ENABLED.");
   if(c.automationExecutionEnabled){
@@ -85,7 +82,7 @@ export function validateConfig(c = config) {
     if(c.automationWorkflowLeaseSeconds*1000<=c.automationExecutionTimeoutMs+5000)errors.push("Automation workflow lease must exceed execution timeout by more than 5 seconds.");
   }
   if (!anyJob) {
-    errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS JOB_REMINDERS and/or JOB_AUTOMATION_SHADOW or JOB_AUTOMATION_WORKFLOW to on.");
+    errors.push("No job is enabled. Set JOB_REALTIME_DISPATCH, JOB_AGENT_RETRY, JOB_UPLOAD_CLEANUP, JOB_CACHE_CHANGE_HINTS, JOB_REMINDERS, JOB_AUTOMATION_WORKFLOW and/or JOB_SAFETY_TRIAGE to on.");
   }
   if (anyJob && !c.databaseUrl) {
     errors.push("DATABASE_URL is required (the same database seefix-api and seefix-agents use).");
