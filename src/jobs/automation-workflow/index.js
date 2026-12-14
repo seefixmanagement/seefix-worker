@@ -39,6 +39,18 @@ export async function runOnce({q=query,log=console,workerId=owner,execute=config
  }
  return {status:result,discovered,processed:result==="STALE_LEASE"?0:1,jobId:String(j.Id)};
 }
+// Drain a small bounded chain so completed assessment/decision and the
+// newly discovered dispatch job need not wait for separate polling intervals.
+// Every execution still uses its own lease, fresh candidate and API transaction.
+export async function runPass(options={}){
+ let total={status:"IDLE",discovered:0,processed:0},started=Date.now();
+ for(let i=0;i<3;i++){
+  const next=await runOnce(options);
+  total={...next,discovered:total.discovered+next.discovered,processed:total.processed+next.processed,jobId:next.jobId??total.jobId};
+  if(!["COMPLETED","SUPERSEDED"].includes(next.status)||Date.now()-started>15000)break;
+ }
+ return total;
+}
 export function start({q=query,log=console}={}){
- return repeat(name,config.automationWorkflowPollMs,()=>monitoredPass({q,log,owner,lane:"WORKFLOW",pass:()=>runOnce({q,log})}),log);
+ return repeat(name,config.automationWorkflowPollMs,()=>monitoredPass({q,log,owner,lane:"WORKFLOW",pass:()=>runPass({q,log})}),log);
 }
